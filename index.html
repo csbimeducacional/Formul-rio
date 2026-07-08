@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Métricas de Melhoria — Implementação BIM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --blueprint: #10314f;
+    --blueprint-deep: #0a2239;
+    --line: #2c5a86;
+    --paper: #f5f7f9;
+    --ink: #16283a;
+    --muted: #5c7590;
+    --accent: #f2a516;
+    --ok: #2e9e6b;
+    --bad: #c94f4f;
+    --zap: #25d366;
+    --card: #ffffff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    background: var(--paper); color: var(--ink); line-height: 1.55;
+  }
+
+  header {
+    background:
+      linear-gradient(rgba(16,49,79,.94), rgba(10,34,57,.96)),
+      repeating-linear-gradient(0deg, transparent, transparent 23px, rgba(255,255,255,.07) 24px),
+      repeating-linear-gradient(90deg, transparent, transparent 23px, rgba(255,255,255,.07) 24px),
+      var(--blueprint);
+    color: #fff; padding: 38px 24px 30px;
+    border-bottom: 4px solid var(--accent);
+  }
+  .header-inner { max-width: 860px; margin: 0 auto; }
+  .carimbo {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px;
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--accent); border: 1px solid var(--accent);
+    display: inline-block; padding: 4px 12px; margin-bottom: 14px;
+  }
+  header h1 { font-size: clamp(23px, 4vw, 32px); font-weight: 700; }
+  header p { color: #b9cde0; margin-top: 8px; max-width: 640px; font-size: 15px; }
+
+  .progress-wrap {
+    position: sticky; top: 0; z-index: 50;
+    background: var(--blueprint-deep);
+    border-bottom: 1px solid var(--line); padding: 10px 24px;
+  }
+  .progress-inner { max-width: 860px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+  .progress-label { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #b9cde0; white-space: nowrap; }
+  .progress-bar { flex: 1; height: 8px; background: rgba(255,255,255,.12); border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), #ffc84d); transition: width .35s ease; }
+
+  main { max-width: 860px; margin: 0 auto; padding: 30px 20px 80px; }
+  section { margin-bottom: 38px; }
+  .sec-head {
+    display: flex; align-items: baseline; gap: 12px;
+    border-bottom: 2px solid var(--blueprint);
+    padding-bottom: 8px; margin-bottom: 16px;
+  }
+  .sec-code {
+    font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 13px;
+    color: var(--blueprint); background: #e3ecf4; padding: 2px 8px; border-radius: 3px;
+  }
+  .sec-head h2 { font-size: 19px; font-weight: 700; color: var(--blueprint); }
+  .sec-count { margin-left: auto; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--muted); }
+
+  .id-card {
+    background: var(--card); border: 1px solid #dde6ee; border-left: 4px solid var(--accent);
+    border-radius: 4px; padding: 16px; margin-bottom: 30px;
+  }
+  .id-card label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px; }
+  .id-card input {
+    width: 100%; border: 1px solid #d3dee8; border-radius: 4px;
+    padding: 10px 12px; font-size: 14px; font-family: 'IBM Plex Sans', sans-serif;
+  }
+  .id-card input:focus { outline: 2px solid var(--blueprint); outline-offset: 1px; }
+  .id-card small { color: var(--muted); font-size: 12.5px; display: block; margin-top: 6px; }
+
+  .q-card {
+    background: var(--card); border: 1px solid #dde6ee;
+    border-left: 4px solid #c6d4e1; border-radius: 4px;
+    padding: 16px; margin-bottom: 12px; transition: border-color .25s;
+  }
+  .q-card.done { border-left-color: var(--ok); }
+  .q-text { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .q-hint { font-size: 12px; color: var(--muted); font-family: 'IBM Plex Mono', monospace; margin-bottom: 10px; }
+  .opts { display: grid; gap: 8px; }
+  .opt {
+    display: flex; align-items: center; gap: 10px;
+    border: 1px solid #d3dee8; border-radius: 4px;
+    padding: 9px 12px; font-size: 14px; cursor: pointer;
+    background: #fbfdfe; transition: background .15s, border-color .15s;
+  }
+  .opt:hover { background: #eef4fa; }
+  .opt input { accent-color: var(--blueprint); width: 17px; height: 17px; flex-shrink: 0; cursor: pointer; }
+  .opt.selected { background: #e8f3ec; border-color: var(--ok); font-weight: 500; }
+
+  .actions {
+    background: var(--card); border: 1px solid #dde6ee; border-radius: 6px;
+    padding: 22px; box-shadow: 0 2px 10px rgba(16,49,79,.06);
+  }
+  .actions h2 { font-size: 18px; color: var(--blueprint); margin-bottom: 6px; }
+  .actions p { font-size: 14px; color: var(--muted); margin-bottom: 16px; }
+  .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  button {
+    font-family: 'IBM Plex Sans', sans-serif; font-size: 15px; font-weight: 600;
+    padding: 13px 24px; border-radius: 4px; border: none; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    transition: transform .12s;
+  }
+  button:hover:not(:disabled) { transform: translateY(-1px); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .btn-zap { background: var(--zap); color: #fff; }
+  .btn-mail { background: var(--blueprint); color: #fff; }
+
+  #status {
+    margin-top: 14px; font-size: 14px; font-weight: 500;
+    display: none; padding: 12px 14px; border-radius: 4px;
+  }
+  #status.ok { display: block; background: #e8f3ec; color: #256a49; border-left: 4px solid var(--ok); }
+  #status.err { display: block; background: #fbeaea; color: #8f3232; border-left: 4px solid var(--bad); }
+
+  #locked {
+    display: none; max-width: 640px; margin: 60px auto; text-align: center;
+    background: var(--card); border: 1px solid #dde6ee; border-radius: 8px;
+    padding: 48px 32px;
+  }
+  #locked .check-icon {
+    width: 64px; height: 64px; border-radius: 50%; background: #e8f3ec;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 20px; font-size: 30px; color: var(--ok);
+  }
+  #locked h2 { color: var(--blueprint); margin-bottom: 10px; }
+  #locked p { color: var(--muted); font-size: 15px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (max-width: 560px) { main { padding: 24px 14px 60px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="carimbo">Diagnóstico de melhoria · BIM</div>
+    <h1>Métricas de Melhoria — Implementação BIM</h1>
+    <p>Responda cada pergunta escolhendo a alternativa que melhor descreve a situação atual. Ao final, envie suas respostas por WhatsApp ou e-mail com um clique. O envio é único.</p>
+  </div>
+</header>
+
+<div class="progress-wrap" id="progress-wrap">
+  <div class="progress-inner">
+    <span class="progress-label" id="progress-label">0 / 0 respondidas</span>
+    <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+  </div>
+</div>
+
+<div id="locked">
+  <div class="check-icon">✓</div>
+  <h2>Resposta já registrada</h2>
+  <p>Este formulário permite apenas um envio por participante. Obrigado pela sua contribuição!</p>
+</div>
+
+<main id="form-area">
+  <div class="id-card">
+    <label for="respondente">Seu nome ou setor <span style="color:var(--bad)">*</span></label>
+    <input type="text" id="respondente" placeholder="Ex.: João — Engenharia / Setor de Orçamentos" maxlength="80">
+    <small>Usado apenas para identificar a resposta na análise.</small>
+  </div>
+
+  <div id="perguntas"></div>
+
+  <div class="actions">
+    <h2>Enviar respostas</h2>
+    <p>Responda todas as perguntas e escolha como enviar. O aplicativo abrirá com a mensagem pronta — basta confirmar o envio.</p>
+    <div class="btn-row">
+      <button class="btn-zap" onclick="enviar('zap')">Enviar por WhatsApp</button>
+      <button class="btn-mail" onclick="enviar('mail')">Enviar por E-mail</button>
+    </div>
+    <div id="status"></div>
+  </div>
+</main>
+
+<script>
+// ============================================================
+// CONFIGURAÇÃO — edite estas 2 linhas antes de subir no GitHub
+// ============================================================
+// Seu WhatsApp com código do país e DDD, só números.
+// Exemplo Brasil: 55 + DDD + número → '5512988887777'
+const WHATSAPP = '5500000000000';
+
+// Seu e-mail para receber as respostas
+const EMAIL = 'seuemail@exemplo.com';
+// ============================================================
+
+const CHAVE_LOCAL = 'bim_form_respondido_v1';
+
+// ===== Perguntas com alternativas pontuadas (0 = pior, 3 = melhor) =====
+const SECOES = [
+  {
+    code: 'A', titulo: 'Tempo e Retrabalho',
+    perguntas: [
+      {
+        q: 'Como está o tempo de produção do projeto executivo/compatibilizado em relação ao processo anterior?',
+        hint: 'KPI: tempo de ciclo de projeto',
+        opts: ['Igual ou mais lento que antes', 'Redução pequena (até 10%)', 'Redução moderada (10–30%)', 'Redução expressiva (acima de 30%)']
+      },
+      {
+        q: 'Quantas revisões de projeto são emitidas por disciplina hoje, comparado com antes?',
+        hint: 'KPI: nº de revisões por disciplina',
+        opts: ['Mesma quantidade ou mais', 'Leve redução (1 revisão a menos)', 'Redução clara (2–3 revisões a menos)', 'Redução drástica (metade ou menos)']
+      },
+      {
+        q: 'Como estão os pedidos de esclarecimento (RFIs) na obra por incompatibilidade de projeto?',
+        hint: 'KPI: RFIs por mês ou por m²',
+        opts: ['Frequentes, sem mudança perceptível', 'Diminuíram um pouco', 'Diminuíram bastante', 'Raros ou praticamente zerados']
+      },
+      {
+        q: 'Quanto tempo a equipe gasta hoje com levantamento de quantitativos?',
+        hint: 'KPI: horas-homem em quantitativos',
+        opts: ['Ainda é totalmente manual', 'Parcialmente extraído do modelo, com muita conferência', 'Maior parte extraída do modelo', 'Extração quase automática, conferência mínima']
+      }
+    ]
+  },
+  {
+    code: 'B', titulo: 'Custo',
+    perguntas: [
+      {
+        q: 'Como está o custo de retrabalho em obra por interferências não detectadas (quebra-refaz)?',
+        hint: 'KPI: % de retrabalho sobre o custo da obra',
+        opts: ['Sem mudança perceptível', 'Redução pequena', 'Redução relevante e visível no orçamento', 'Retrabalho por interferência quase eliminado']
+      },
+      {
+        q: 'Como estão os aditivos contratuais ligados a erro de projeto?',
+        hint: 'KPI: aditivos por erro de projeto (R$ ou %)',
+        opts: ['Continuam ocorrendo na mesma proporção', 'Diminuíram levemente', 'Diminuíram de forma significativa', 'Praticamente não ocorrem mais']
+      },
+      {
+        q: 'Qual o desvio entre o quantitativo orçado (do modelo) e o consumido em obra?',
+        hint: 'KPI: desvio % orçado vs. realizado',
+        opts: ['Desvio alto (acima de 15%)', 'Desvio moderado (8–15%)', 'Desvio baixo (3–8%)', 'Desvio mínimo (abaixo de 3%)']
+      }
+    ]
+  },
+  {
+    code: 'C', titulo: 'Qualidade e Processo',
+    perguntas: [
+      {
+        q: 'Onde as interferências (clashes) entre disciplinas são descobertas hoje?',
+        hint: 'KPI: clashes resolvidos em projeto × obra',
+        opts: ['Quase sempre na obra', 'Algumas em projeto, muitas ainda na obra', 'Maioria detectada em projeto', 'Praticamente todas resolvidas em projeto']
+      },
+      {
+        q: 'Como está o ciclo de aprovação/compatibilização entre disciplinas?',
+        hint: 'KPI: dias para compatibilização',
+        opts: ['Lento e sem fluxo definido', 'Fluxo definido, mas ainda demorado', 'Fluxo ágil na maioria dos casos', 'Fluxo rápido, padronizado e previsível']
+      },
+      {
+        q: 'Qual o nível de confiança da equipe na informação extraída do modelo?',
+        hint: 'KPI qualitativo: confiança da equipe',
+        opts: ['Baixa — sempre conferem tudo por fora', 'Média — confiam parcialmente', 'Alta — usam o modelo como referência principal', 'Total — modelo é a fonte única de verdade']
+      },
+      {
+        q: 'A equipe consegue usar/consultar os modelos de forma autônoma?',
+        hint: 'KPI: autonomia e adoção da equipe',
+        opts: ['Não, dependem totalmente de terceiros', 'Poucas pessoas conseguem', 'Boa parte da equipe usa no dia a dia', 'Uso disseminado em todas as áreas envolvidas']
+      }
+    ]
+  }
+];
+
+// ===== Trava de resposta única =====
+function jaRespondeu() {
+  try { return localStorage.getItem(CHAVE_LOCAL) === 'sim'; } catch (e) { return false; }
+}
+function marcarRespondido() {
+  try { localStorage.setItem(CHAVE_LOCAL, 'sim'); } catch (e) {}
+}
+function travarTela() {
+  document.getElementById('form-area').style.display = 'none';
+  document.getElementById('progress-wrap').style.display = 'none';
+  document.getElementById('locked').style.display = 'block';
+  window.scrollTo(0, 0);
+}
+if (jaRespondeu()) { window.addEventListener('DOMContentLoaded', travarTela); }
+
+// ===== Renderização =====
+const container = document.getElementById('perguntas');
+SECOES.forEach(sec => {
+  const s = document.createElement('section');
+  let html = `<div class="sec-head"><span class="sec-code">${sec.code}</span><h2>${sec.titulo}</h2><span class="sec-count"></span></div>`;
+  sec.perguntas.forEach((p, i) => {
+    const name = `q-${sec.code}${i}`;
+    html += `<div class="q-card" data-name="${name}">
+      <div class="q-text">${sec.code}${i + 1}. ${p.q}</div>
+      <div class="q-hint">${p.hint}</div>
+      <div class="opts">` +
+      p.opts.map((o, v) =>
+        `<label class="opt"><input type="radio" name="${name}" value="${v}"><span>${o}</span></label>`
+      ).join('') +
+      `</div></div>`;
+  });
+  s.innerHTML = html;
+  container.appendChild(s);
+});
+
+const fill = document.getElementById('progress-fill');
+const label = document.getElementById('progress-label');
+const totalQ = SECOES.reduce((a, s) => a + s.perguntas.length, 0);
+
+document.querySelectorAll('.opt input').forEach(inp => {
+  inp.addEventListener('change', () => {
+    const card = inp.closest('.q-card');
+    card.classList.add('done');
+    card.querySelectorAll('.opt').forEach(o => o.classList.remove('selected'));
+    inp.closest('.opt').classList.add('selected');
+    atualizar();
+  });
+});
+
+function atualizar() {
+  const feitas = document.querySelectorAll('.q-card.done').length;
+  fill.style.width = (feitas / totalQ) * 100 + '%';
+  label.textContent = feitas + ' / ' + totalQ + ' respondidas';
+  document.querySelectorAll('section').forEach(sec => {
+    const done = sec.querySelectorAll('.q-card.done').length;
+    const tot = sec.querySelectorAll('.q-card').length;
+    const cnt = sec.querySelector('.sec-count');
+    if (cnt) cnt.textContent = done + '/' + tot;
+  });
+}
+atualizar();
+
+// ===== Montagem da mensagem =====
+function montarMensagem(nome) {
+  let linhas = [];
+  linhas.push('DIAGNOSTICO BIM - RESPOSTAS');
+  linhas.push('Respondente: ' + nome);
+  linhas.push('Data: ' + new Date().toLocaleString('pt-BR'));
+  linhas.push('');
+
+  let totalGeral = 0;
+  SECOES.forEach(sec => {
+    let totalSec = 0;
+    let linhasSec = [];
+    sec.perguntas.forEach((p, i) => {
+      const sel = document.querySelector(`input[name="q-${sec.code}${i}"]:checked`);
+      const v = parseInt(sel.value);
+      totalSec += v;
+      linhasSec.push(sec.code + (i + 1) + ' = ' + v + '/3 (' + p.opts[v] + ')');
+    });
+    const pctSec = Math.round((totalSec / (sec.perguntas.length * 3)) * 100);
+    linhas.push('[' + sec.code + '] ' + sec.titulo + ' - ' + pctSec + '%');
+    linhas = linhas.concat(linhasSec);
+    linhas.push('');
+    totalGeral += totalSec;
+  });
+
+  const pctGeral = Math.round((totalGeral / (totalQ * 3)) * 100);
+  linhas.push('INDICE GERAL DE MELHORIA: ' + pctGeral + '%');
+  return linhas.join('\n');
+}
+
+// ===== Envio =====
+function enviar(canal) {
+  const st = document.getElementById('status');
+  st.className = ''; st.style.display = 'none';
+
+  if (jaRespondeu()) { travarTela(); return; }
+
+  const nome = document.getElementById('respondente').value.trim();
+  if (!nome) {
+    st.textContent = 'Informe seu nome ou setor antes de enviar.';
+    st.className = 'err';
+    document.getElementById('respondente').focus();
+    return;
+  }
+
+  let faltando = 0;
+  SECOES.forEach(sec => {
+    sec.perguntas.forEach((p, i) => {
+      if (!document.querySelector(`input[name="q-${sec.code}${i}"]:checked`)) faltando++;
+    });
+  });
+  if (faltando > 0) {
+    st.textContent = 'Faltam ' + faltando + ' pergunta(s) para responder. Confira os itens sem marcação.';
+    st.className = 'err';
+    return;
+  }
+
+  const msg = montarMensagem(nome);
+
+  if (canal === 'zap') {
+    window.open('https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(msg), '_blank');
+  } else {
+    const assunto = 'Diagnostico BIM - ' + nome;
+    window.location.href = 'mailto:' + EMAIL +
+      '?subject=' + encodeURIComponent(assunto) +
+      '&body=' + encodeURIComponent(msg);
+  }
+
+  marcarRespondido();
+  st.textContent = 'Mensagem pronta! Confirme o envio no aplicativo que abriu. Obrigado!';
+  st.className = 'ok';
+  setTimeout(travarTela, 4000);
+}
+</script>
+</body>
+</html>
